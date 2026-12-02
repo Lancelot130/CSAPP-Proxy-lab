@@ -10,6 +10,7 @@ static const char *user_agent_hdr = "User-Agent: Mozilla/5.0 (X11; Linux x86_64;
 
 void doit(int connfd);
 void parse_url(char *url, char *hostname, char *port, char *path);
+void *worker(void *connfd_ptr);
 
 int main(int argc, char **argv)
 {
@@ -36,8 +37,38 @@ int main(int argc, char **argv)
     for (;;)
     {
         connfd = accept(listenfd, (SA *)&clientaddr, &clientlen);       // 接收客户端请求，返回已连接描述符
-        doit(connfd);
-        close(connfd);
+
+        if (connfd < 0)
+        {
+            fprintf(stderr, "A failed connection.\n");
+            continue;
+        }
+
+        int *tmp = malloc(sizeof(int));
+
+        if (tmp == NULL)
+        {
+            close(connfd);
+            fprintf(stderr, "malloc failed.");
+            continue;
+        }
+
+        int *connfd_ptr = tmp;
+        *connfd_ptr = connfd;
+
+        /*创建子线程，子线程从函数 worker 开始*/
+        pthread_t tid;
+
+        if (pthread_create(&tid, NULL, worker, connfd_ptr) != 0)        // pthread_create 这个函数的使用有点复杂啊
+        {
+            free(connfd_ptr);
+            close(connfd);
+            fprintf(stderr, "create thread failed.");
+            continue;
+        }
+
+        /*将新线程设置为分离状态，不用由其它线程手动回收其资源*/
+        pthread_detach(tid);
     }
 
     printf("%s", user_agent_hdr);
@@ -174,4 +205,14 @@ void parse_url(char *url, char *hostname, char *port, char *path)
     }
 
     return;
+}
+
+void *worker(void *connfd_ptr)
+{
+    int this_connfd = *(int *)connfd_ptr;
+    free(connfd_ptr);
+
+    doit(this_connfd);
+    close(this_connfd);
+    return NULL;
 }
