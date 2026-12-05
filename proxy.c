@@ -128,7 +128,7 @@ void doit(int connfd)
 
     if (index != -1)
     {
-        /*提前定义数组和局部变量存缓存数据，防止解锁后发回的是改过的新数据*/
+        /*提前定义数组和局部变量保存缓存数据，防止解锁后发回的是改写过的新数据*/
         char cached_response[MAX_OBJECT_SIZE];
         int len = cache_ptr[index].response_len;
 
@@ -136,7 +136,8 @@ void doit(int connfd)
         pthread_rwlock_unlock(&cache_lock);
 
         pthread_rwlock_wrlock(&cache_lock);
-        cache_ptr[index].stamp = ++STAMP;
+        if (!strcmp(url, cache_ptr[index].url))
+            cache_ptr[index].stamp = ++STAMP;
         pthread_rwlock_unlock(&cache_lock);
 
         Rio_writen(connfd, cached_response, len);
